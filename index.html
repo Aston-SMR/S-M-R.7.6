@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SMR Grand Strategy</title>
+<style>
+:root{
+  --bg:#05060a;--card:#0e1320;--muted:#98a0b2;--accent:#00ff99;
+  --blue:#3b82ff;--red:#ff4d4d;--dark:#0b0f14;
+}
+html,body{margin:0;background:#05060a;color:#fff;font-family:sans-serif}
+.wrap{max-width:920px;margin:auto;padding:10px 14px 260px}
+.card{background:#0e1320;border-radius:16px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.side{flex:1}
+.slots{display:flex;gap:10px;justify-content:center}
+.slot{width:72px;height:92px;border-radius:12px;background:#111827;
+display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer;border:2px solid transparent}
+.slot.selected{border-color:#00ff99}
+.slot.empty{color:#7a8697}
+.raw{text-align:center;margin-top:6px;color:#98a0b2}
+.keypad{position:fixed;left:0;right:0;bottom:0;padding:12px;background:#05060a}
+.keys{max-width:820px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.key{background:#131824;padding:14px;border-radius:12px;text-align:center;font-size:18px;cursor:pointer}
+.key.red{background:#ff4d4d}
+.history{max-height:260px;overflow:auto}
+.histItem{background:#111827;padding:12px;border-radius:12px;margin-bottom:10px;font-size:13px}
+.ok{color:#00ff99}.bad{color:#ff4d4d}.pred{color:#9aa0a6}
+button{padding:10px 14px;border-radius:10px;border:none;cursor:pointer}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<h2 style="text-align:center">SMR Grand Strategy</h2>
+
+<div class="card">
+<div class="row">
+<div class="side">
+<b style="color:#7fb7ff">閒 PLAYER</b>
+<div class="slots">
+<div id="P1" class="slot empty" onclick="selectSlot(0)"></div>
+<div id="P2" class="slot empty" onclick="selectSlot(1)"></div>
+<div id="P3" class="slot empty" onclick="selectSlot(4)"></div>
+</div>
+<div class="raw">原始點數：<span id="pRaw">0</span></div>
+</div>
+
+<div class="side">
+<b style="color:#ff8b8b">莊 BANKER</b>
+<div class="slots">
+<div id="B1" class="slot empty" onclick="selectSlot(2)"></div>
+<div id="B2" class="slot empty" onclick="selectSlot(3)"></div>
+<div id="B3" class="slot empty" onclick="selectSlot(5)"></div>
+</div>
+<div class="raw">原始點數：<span id="bRaw">0</span></div>
+</div>
+</div>
+<div style="text-align:center;margin-top:10px">
+<button onclick="clearRound()">清除本局</button>
+</div>
+</div>
+
+<div class="card">
+<div id="Sbox">S：0 分 → 莊</div>
+<div id="Mbox">M：公牌 0 張 ｜ 點差 0 → 莊</div>
+<div id="Rbox">R：尾數和 0 ｜ 翻邊：否 → 莊</div>
+</div>
+
+<div class="card">
+<button onclick="submitResult('閒')">開閒</button>
+<button onclick="submitResult('莊')">開莊</button>
+<button onclick="submitResult('和')">和</button>
+</div>
+
+<div class="card">
+<b>歷史紀錄</b>
+<button onclick="clearHistory()">清除歷史</button>
+<div id="history" class="history"></div>
+</div>
+</div>
+
+<div class="keypad">
+<div class="keys">
+<div class="key" onclick="pressKey('A')">A</div>
+<div class="key" onclick="pressKey('2')">2</div>
+<div class="key" onclick="pressKey('3')">3</div>
+<div class="key" onclick="pressKey('4')">4</div>
+<div class="key" onclick="pressKey('5')">5</div>
+<div class="key" onclick="pressKey('6')">6</div>
+<div class="key" onclick="pressKey('7')">7</div>
+<div class="key" onclick="pressKey('8')">8</div>
+<div class="key" onclick="pressKey('9')">9</div>
+<div class="key" onclick="pressKey('10')">10</div>
+<div class="key" onclick="pressKey('J')">J</div>
+<div class="key" onclick="pressKey('Q')">Q</div>
+<div class="key" onclick="pressKey('K')">K</div>
+<div class="key red" onclick="pressNoCard()">不補</div>
+</div>
+</div>
+
+<script>
+const order=["P1","P2","B1","B2","P3","B3"];
+let slots={P1:"",P2:"",P3:"",B1:"",B2:"",B3:""};
+let selected=0;
+let history=[];
+
+function selectSlot(i){selected=i;render();}
+function pressKey(k){
+  slots[order[selected]]=k;
+  if(selected<5) selected++;
+  render();
+}
+function pressNoCard(){
+  slots[order[selected]]="";
+  if(selected<5) selected++;
+  render();
+}
+function clearRound(){
+  slots={P1:"",P2:"",P3:"",B1:"",B2:"",B3:""};
+  selected=0;
+  render();
+}
+
+function rawVal(c){
+  if(!c) return 0;
+  if(c==="A") return 1;
+  if(["10","J","Q","K"].includes(c)) return 0;
+  return parseInt(c);
+}
+function isPublic(c){return ["10","J","Q","K"].includes(c);}
+
+function render(){
+  order.forEach((id,i)=>{
+    const el=document.getElementById(id);
+    el.textContent=slots[id]||"+";
+    el.classList.toggle("selected",i===selected);
+    el.classList.toggle("empty",!slots[id]);
+  });
+  calcSMR();
+  renderHistory();
+}
+
+function calcSMR(){
+  let p=[slots.P1,slots.P2,slots.P3].filter(Boolean);
+  let b=[slots.B1,slots.B2,slots.B3].filter(Boolean);
+
+  let pRaw=p.reduce((a,c)=>a+rawVal(c),0);
+  let bRaw=b.reduce((a,c)=>a+rawVal(c),0);
+
+  document.getElementById("pRaw").textContent=pRaw;
+  document.getElementById("bRaw").textContent=bRaw;
+
+  let S=0;
+  [...p,...b].forEach(c=>{
+    if(c==="8") S+=4;
+    if(c==="9"||c==="A") S+=3;
+    if(c==="2"||c==="3") S+=2;
+    if(c==="4"||c==="5") S+=1;
+  });
+  let S_suggest=S>5?"閒":"莊";
+
+  let pub=[...p,...b].filter(isPublic).length;
+  let diff=pRaw-bRaw;
+  let polarity=(pub%2===0)?1:-1;
+  let M_suggest=(polarity*(diff>=0?1:-1)>0)?"閒":"莊";
+
+  let total=p.length+b.length;
+  let tail=(pRaw+bRaw)%10;
+  let R_normal=(tail<=9)?"閒":"莊";
+  let flip=false;
+  if((total===4 && pub===0)||total>=5) flip=true;
+  let R_suggest=flip?(R_normal==="閒"?"莊":"閒"):R_normal;
+
+  document.getElementById("Sbox").textContent=`S：${S} 分 → ${S_suggest}`;
+  document.getElementById("Mbox").textContent=`M：公牌 ${pub} 張 ｜ 點差 ${diff} → ${M_suggest}`;
+  document.getElementById("Rbox").textContent=`R：尾數和 ${tail} ｜ 翻邊：${flip?"是":"否"} → ${R_suggest}`;
+
+  window._last={p:[...p],b:[...b],S_suggest,M_suggest,R_suggest};
+}
+
+function submitResult(res){
+  let L=window._last;
+  history.unshift({
+    p:L.p,b:L.b,res,
+    S:L.S_suggest,M:L.M_suggest,R:L.R_suggest,
+    Sok:L.S_suggest===res,
+    Mok:L.M_suggest===res,
+    Rok:L.R_suggest===res
+  });
+  clearRound();
+}
+
+function renderHistory(){
+  let box=document.getElementById("history");
+  box.innerHTML="";
+  history.forEach((h,i)=>{
+    box.innerHTML+=`
+    <div class="histItem">
+    #${history.length-i} 結果:${h.res}<br>
+    閒:${h.p.join(" ")} ｜ 莊:${h.b.join(" ")}<br>
+    <span class="pred">S(${h.S})</span> <span class="${h.Sok?"ok":"bad"}">${h.Sok?"準":"失敗"}</span>
+    <span class="pred"> M(${h.M})</span> <span class="${h.Mok?"ok":"bad"}">${h.Mok?"準":"失敗"}</span>
+    <span class="pred"> R(${h.R})</span> <span class="${h.Rok?"ok":"bad"}">${h.Rok?"準":"失敗"}</span>
+    </div>`;
+  });
+}
+function clearHistory(){history=[];renderHistory();}
+render();
+</script>
+</body>
+</html>
